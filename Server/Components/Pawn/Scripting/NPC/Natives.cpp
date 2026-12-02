@@ -311,6 +311,11 @@ SCRIPT_API(NPC_GetKeys, bool(INPC& npc, uint16_t& upAndDown, uint16_t& leftAndDo
 
 SCRIPT_API(NPC_SetWeaponSkillLevel, bool(INPC& npc, uint8_t skill, int level))
 {
+	if (skill >= NUM_SKILL_LEVELS)
+	{
+		return false;
+	}
+
 	npc.setWeaponSkillLevel(PlayerWeaponSkill(skill), level);
 	return true;
 }
