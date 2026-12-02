@@ -600,7 +600,7 @@ OMP_CAPI(NPC_GetEnteringVehicleSeat, int(objectPtr npc))
 OMP_CAPI(NPC_IsEnteringVehicle, bool(objectPtr npc))
 {
 	POOL_ENTITY_RET(npcs, INPC, npc, npc_, false);
-	return npc_->getEnteringVehicle() && npc_->getVehicleSeat() != SEAT_NONE;
+	return npc_->getEnteringVehicle() != nullptr;
 }
 
 OMP_CAPI(NPC_UseVehicleSiren, bool(objectPtr npc, bool use))
