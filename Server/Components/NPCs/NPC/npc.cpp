@@ -333,6 +333,7 @@ void NPC::spawn()
 	vehicle_ = nullptr;
 	vehicleSeat_ = SEAT_NONE;
 	enteringVehicle_ = false;
+	exitingVehicle_ = false;
 	vehicleToEnter_ = nullptr;
 	vehicleSeatToEnter_ = SEAT_NONE;
 	jackingVehicle_ = false;
@@ -1469,7 +1470,7 @@ void NPC::enterVehicle(IVehicle& vehicle, uint8_t seatId, NPCMoveType moveType)
 		return;
 	}
 
-	auto destination = getVehicleSeatPos(vehicle, seatId);
+	auto destination = getVehicleDoorPos(vehicle, seatId);
 	float distance = glm::distance(getPosition(), destination);
 	if (distance > MAX_DISTANCE_TO_ENTER_VEHICLE)
 	{
@@ -1483,6 +1484,8 @@ void NPC::enterVehicle(IVehicle& vehicle, uint8_t seatId, NPCMoveType moveType)
 	// Check distance
 	if (distance < MIN_VEHICLE_GO_TO_DISTANCE)
 	{
+		sendFootSync();
+
 		// Wait until the entry animation is finished
 		vehicleEnterExitUpdateTime_ = lastUpdate_;
 		enteringVehicle_ = true;
@@ -1596,7 +1599,7 @@ bool NPC::removeFromVehicle()
 	auto vehicleData = queryExtension<IPlayerVehicleData>(player_);
 	if (vehicleData)
 	{
-		seatPos = getVehicleSeatPos(*vehicle_, vehicleData->getSeat());
+		seatPos = getVehicleDoorPos(*vehicle_, vehicleData->getSeat());
 	}
 
 	vehicle_ = nullptr;
@@ -2623,16 +2626,22 @@ void NPC::advance(TimePoint now)
 			removeKey(Key::WALK);
 		}
 
-		setPositionHandled(finalPos, false);
-
 		// Check if the movement was triggered for entering a vehicle
 		float distanceToVehicle = 0.0f;
 
 		if (vehicleToEnter_)
 		{
-			auto vecDestination = getVehicleSeatPos(*vehicleToEnter_, vehicleSeatToEnter_);
-			distanceToVehicle = glm::distance(getPosition(), vecDestination);
+			auto vecDestination = getVehicleDoorPos(*vehicleToEnter_, vehicleSeatToEnter_);
+			distanceToVehicle = glm::distance(finalPos, vecDestination);
+
+			if (distanceToVehicle < MAX_DISTANCE_TO_SNAP_TO_VEHICLE_DOOR)
+			{
+				finalPos = vecDestination;
+				distanceToVehicle = 0.0f;
+			}
 		}
+
+		setPositionHandled(finalPos, false);
 
 		// Validate the vehicle and check distance
 		if (vehicleToEnter_ && distanceToVehicle < MAX_DISTANCE_TO_ENTER_VEHICLE)
@@ -3102,7 +3111,8 @@ void NPC::tick(Microseconds elapsed, TimePoint now)
 		{
 			if (duration_cast<Milliseconds>(now - lastFootSyncUpdate_).count() > npcComponent_->getFootSyncRate())
 			{
-				if (!vehicle_ || vehicleSeat_ == SEAT_NONE)
+				// On foot sync makes the client pull a seated ped back out
+				if ((!vehicle_ || vehicleSeat_ == SEAT_NONE) && !(enteringVehicle_ && player_->getState() == PlayerState_OnFoot))
 				{
 					sendFootSync();
 				}
@@ -3112,7 +3122,7 @@ void NPC::tick(Microseconds elapsed, TimePoint now)
 
 			if (duration_cast<Milliseconds>(now - lastVehicleSyncUpdate_).count() > npcComponent_->getVehicleSyncRate())
 			{
-				if (vehicle_ && vehicleSeat_ != SEAT_NONE)
+				if (vehicle_ && vehicleSeat_ != SEAT_NONE && !exitingVehicle_)
 				{
 					if (vehicleSeat_ == 0) // driver
 					{
