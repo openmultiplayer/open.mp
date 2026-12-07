@@ -32,11 +32,19 @@ struct ModelFile
 	uint32_t checksum;
 	size_t size;
 
-	ModelFile(StringView modelsPath, StringView fileName)
+	ModelFile(StringView fileName, uint32_t checksum, size_t size)
 		: name(fileName)
-		, size(GetFileCRC32Checksum(String(modelsPath) + "/" + String(fileName), checksum))
+		, checksum(checksum)
+		, size(size)
 	{
 	}
+};
+
+struct FileChecksum
+{
+	uint32_t checksum;
+	size_t size;
+	ghc::filesystem::file_time_type writeTime;
 };
 
 class ModelInfo final
@@ -322,6 +330,7 @@ private:
 	std::vector<ModelInfo*> storage;
 	FlatHashMap<uint32_t, uint16_t> baseModels;
 	FlatHashMap<uint32_t, std::pair<ModelDownloadType, ModelInfo*>> checksums;
+	FlatHashMap<String, FileChecksum> fileChecksums;
 
 	bool enabled = true;
 	uint16_t modelsPort = 7777;
@@ -617,12 +626,39 @@ public:
 		// Why can't we have nice things? :(
 
 		// Someone complained about this. Let's parse artconfig again.
+		fileChecksums.clear();
 		loadArtConfig();
 	}
 
 	StringView getWebUrl()
 	{
 		return cdn.empty() ? webServer->getUrl() : cdn;
+	}
+
+	ModelFile getModelFile(StringView fileName)
+	{
+		const String path = modelsPath + "/" + String(fileName);
+		std::error_code error;
+		const auto writeTime = ghc::filesystem::last_write_time(path, error);
+		const auto fileSize = error ? 0 : ghc::filesystem::file_size(path, error);
+
+		if (!error)
+		{
+			const auto itr = fileChecksums.find(path);
+			if (itr != fileChecksums.end() && itr->second.writeTime == writeTime && itr->second.size == fileSize)
+			{
+				return ModelFile(fileName, itr->second.checksum, itr->second.size);
+			}
+		}
+
+		uint32_t checksum;
+		const size_t size = GetFileCRC32Checksum(path, checksum);
+
+		if (size && !error)
+		{
+			fileChecksums[path] = { checksum, size, writeTime };
+		}
+		return ModelFile(fileName, checksum, size);
 	}
 
 	bool addCustomModel(ModelType type, int32_t id, int32_t baseId, StringView dffName, StringView txdName, int32_t virtualWorld = -1, uint8_t timeOn = 0, uint8_t timeOff = 0) override
@@ -643,8 +679,8 @@ public:
 			return false;
 		}
 
-		ModelFile dff(modelsPath, dffName);
-		ModelFile txd(modelsPath, txdName);
+		ModelFile dff = getModelFile(dffName);
+		ModelFile txd = getModelFile(txdName);
 
 		if (!dff.size)
 		{
