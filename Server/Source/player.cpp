@@ -17,7 +17,7 @@ void Player::setColour(Colour colour)
 	for (IPlayer* other : pool_.entries())
 	{
 		Player* player = static_cast<Player*>(other);
-
+		
 		auto it = player->othersColours_.find(poolID);
 		if (it != player->othersColours_.end())
 			player->othersColours_.erase(it);
@@ -79,7 +79,6 @@ IPlayer* Player::getCameraTargetPlayer()
 	{
 		return nullptr;
 	}
-
 	return target;
 }
 

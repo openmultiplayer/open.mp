@@ -1,4 +1,9 @@
+
 name: Build
+
+permissions:
+  contents: read
+  actions: write
 
 on:
   workflow_dispatch:
@@ -152,7 +157,6 @@ jobs:
 
       - name: Set ownership
         run: |
-          # this is to fix GIT not liking owner of the checkout dir
           chown -R $(id -u):$(id -g) $PWD
 
       - name: Try to restore conan cache
@@ -273,7 +277,6 @@ jobs:
           bind_mount_repository: true
           cpu: cortex-a7
           commands: |
-            # Keep the Bullseye build target, using its final security package snapshot after EOL.
             sed -i 's#http://security.debian.org/debian-security#https://snapshot.debian.org/archive/debian-security/20260901T000000Z/#' /etc/apt/sources.list /etc/apt/sources.list.d/*.list
             apt-get -o Acquire::Check-Valid-Until=false update && apt-get install -y ninja-build clang-11 python3-pip libstdc++6 libc6
             pip install --upgrade pip setuptools wheel
@@ -328,7 +331,7 @@ jobs:
         run: |
           echo "build_version=$(git describe --always --tags "refs/remotes/origin/${HEAD_REF}")" >> "$GITHUB_OUTPUT"
           echo "build_config=RelWithDebInfo" >> "$GITHUB_OUTPUT"
-          echo "build_shared=${{ matrix.ssl == 'dynamic' }}" >> $GITHUB_OUTPUT
+          echo "build_shared=${{ matrix.ssl == 'dynamic' }}" >> "$GITHUB_OUTPUT"
           echo "build_server=1" >> "$GITHUB_OUTPUT"
           echo "build_tools=0" >> "$GITHUB_OUTPUT"
           echo "build_target_arch=arm64" >> "$GITHUB_OUTPUT"
@@ -416,3 +419,46 @@ jobs:
           name: ${{ steps.build.outputs.artifact_name }}
           path: build/Output/${{ steps.vars.outputs.build_config }}/${{ steps.build.outputs.artifact_name }}.tar.xz
           if-no-files-found: error
+
+  cleanup-old-runs:
+    name: clear runs
+    runs-on: ubuntu-latest
+    needs:
+      - build-windows
+      - build-linux
+      - abi-check
+      - build-arm-gnu
+      - build-macos-arm
+    if: always()
+
+    steps:
+      - name: clear runs
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const workflowId = "build.yml";
+            const currentRunId = context.runId;
+
+            const runs = await github.paginate(
+              github.rest.actions.listWorkflowRunsForWorkflow,
+              {
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                workflow_id: workflowId,
+                status: "completed",
+                per_page: 100
+              }
+            );
+
+            const previousRuns = runs.filter(
+              run => run.id !== currentRunId
+            );
+
+            for (const run of previousRuns) {
+
+              await github.rest.actions.deleteWorkflowRun({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                run_id: run.id
+              });
+            }

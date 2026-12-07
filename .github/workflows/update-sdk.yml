@@ -1,9 +1,16 @@
+
 name: Update SDK & Network
+
+permissions:
+  contents: read
+  actions: write
+
 on:
   workflow_dispatch:
   push:
     branches:
       - "stable"
+
 jobs:
   update-sdk:
     runs-on: ubuntu-latest
@@ -30,6 +37,7 @@ jobs:
 
   update-network:
     runs-on: ubuntu-latest
+
     steps:
       - name: Clone Network repository
         uses: actions/checkout@v3
@@ -49,3 +57,44 @@ jobs:
           git fetch
           git rebase origin/dev
           git push || true
+
+  cleanup-old-runs:
+    name: clear runs
+    runs-on: ubuntu-latest
+
+    needs:
+      - update-sdk
+      - update-network
+
+    if: always()
+
+    steps:
+      - name: clear actions
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const workflowId = "update.yml";
+            const currentRunId = context.runId;
+
+            const runs = await github.paginate(
+              github.rest.actions.listWorkflowRunsForWorkflow,
+              {
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                workflow_id: workflowId,
+                status: "completed",
+                per_page: 100
+              }
+            );
+
+            const previousRuns = runs.filter(
+              run => run.id !== currentRunId
+            );
+
+            for (const run of previousRuns) {
+              await github.rest.actions.deleteWorkflowRun({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                run_id: run.id
+              });
+            }
