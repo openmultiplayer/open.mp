@@ -208,15 +208,18 @@ void Query::buildRulesBuffer()
 	for (auto& rule : rules)
 	{
 		// Wrtie rule name
-		uint8_t ruleNameLength = static_cast<uint8_t>(rule.first.length());
+		uint8_t ruleNameLength = static_cast<uint8_t>(std::min<size_t>(rule.first.length(), UINT8_MAX));
 		writeToBuffer(output, offset, ruleNameLength);
 		writeToBuffer(output, rule.first.c_str(), offset, ruleNameLength);
 
 		// Write rule value
-		uint8_t ruleValueLength = static_cast<uint8_t>(rule.second.first.length());
+		uint8_t ruleValueLength = static_cast<uint8_t>(std::min<size_t>(rule.second.first.length(), UINT8_MAX));
 		writeToBuffer(output, offset, ruleValueLength);
 		writeToBuffer(output, rule.second.first.c_str(), offset, ruleValueLength);
 	}
+
+	// Don't read (and send) uninitialized memory
+	rulesBufferLength = offset;
 }
 
 Span<const char> Query::copyResponse(Span<const char> input, const std::unique_ptr<char[]>& buffer, size_t length)
