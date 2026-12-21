@@ -103,6 +103,18 @@ private:
 	DefaultEventDispatcher<GangZoneEventHandler> eventDispatcher;
 	FiniteLegacyIDMapper<GANG_ZONE_POOL_SIZE> legacyIDs_;
 
+	static bool isInArea(const GangZonePos& area, const Vector3& point)
+	{
+		return point.x >= area.min.x && point.x < area.max.x && point.y >= area.min.y && point.y < area.max.y;
+	}
+
+	/// Get a gangzone only if it is still being checked and is visible to the player
+	IGangZone* getCheckedGangZone(int id, const IPlayer& player)
+	{
+		IGangZone* gangzone = checkingList.valid(id) ? storage.get(id) : nullptr;
+		return gangzone && gangzone->isShownForPlayer(player) ? gangzone : nullptr;
+	}
+
 public:
 	StringView componentName() const override
 	{
@@ -152,74 +164,56 @@ public:
 
 	bool onPlayerUpdate(IPlayer& player, TimePoint now) override
 	{
-		// Only go through those that are added to our checking list using IGangZonesComponent::useGangZoneCheck
-		if (checkingList.entries().size())
+		const Vector3 playerPos = player.getPosition();
+		DynamicArray<int> left;
+		DynamicArray<int> entered;
+
+		// Callbacks may create or destroy gangzones, so only collect IDs while iterating over checkingList.
+		for (IGangZone* gangzone : checkingList.entries())
 		{
-			// Snapshot IDs: destroying a gangzone during dispatch below must not mutate
-			// checkingList while we're iterating over it.
-			DynamicArray<int> ids;
-			ids.reserve(checkingList.entries().size());
-			for (auto gangzone : checkingList.entries())
+			if (!gangzone->isShownForPlayer(player))
 			{
-				ids.push_back(gangzone->getID());
+				continue;
 			}
 
-			const Vector3& playerPos = player.getPosition();
-			DynamicArray<int> enteredList;
-			// Guarantee a single allocation
-			enteredList.reserve(ids.size());
-
-			for (int id : ids)
+			const bool isInside = isInArea(gangzone->getPosition(), playerPos);
+			if (isInside != gangzone->isPlayerInside(player))
 			{
-				IGangZone* gangzone = get(id);
-				if (!gangzone || !checkingList.valid(id))
-				{
-					continue;
-				}
+				(isInside ? entered : left).push_back(gangzone->getID());
+			}
+		}
 
-				// Only check visible gangzones
-				if (!gangzone->isShownForPlayer(player))
-				{
-					continue;
-				}
-
-				const GangZonePos& pos = gangzone->getPosition();
-				bool isPlayerInInsideList = gangzone->isPlayerInside(player);
-				bool isPlayerInZoneArea = playerPos.x >= pos.min.x && playerPos.x < pos.max.x && playerPos.y >= pos.min.y && playerPos.y < pos.max.y;
-
-				if (isPlayerInZoneArea && !isPlayerInInsideList)
-				{
-					// Collect entered gangzones to call events with them later after exit events
-					enteredList.push_back(id);
-				}
-				else if (!isPlayerInZoneArea && isPlayerInInsideList)
-				{
-					// Call leave gangzone events
-					ScopedPoolReleaseLock<IGangZone> lock(*this, *gangzone);
-					static_cast<GangZone*>(gangzone)->setPlayerInside(player, false);
-					eventDispatcher.dispatch(
-						&GangZoneEventHandler::onPlayerLeaveGangZone,
-						player,
-						*lock.entry);
-				}
+		// An earlier callback may have destroyed the gangzone or reused its ID, so check everything again.
+		for (int id : left)
+		{
+			IGangZone* gangzone = getCheckedGangZone(id, player);
+			if (!gangzone || !gangzone->isPlayerInside(player) || isInArea(gangzone->getPosition(), playerPos))
+			{
+				continue;
 			}
 
-			// Call enter gangzone events for all the gangzones in entered gangzone list
-			for (int id : enteredList)
-			{
-				IGangZone* gangzone = get(id);
-				if (!gangzone || !checkingList.valid(id) || !gangzone->isShownForPlayer(player))
-				{
-					continue;
-				}
+			ScopedPoolReleaseLock<IGangZone> lock(*this, *gangzone);
+			static_cast<GangZone*>(gangzone)->setPlayerInside(player, false);
+			eventDispatcher.dispatch(
+				&GangZoneEventHandler::onPlayerLeaveGangZone,
+				player,
+				*lock.entry);
+		}
 
-				ScopedPoolReleaseLock<IGangZone> lock(*this, *gangzone);
-				static_cast<GangZone*>(gangzone)->setPlayerInside(player, true);
-				eventDispatcher.dispatch(
-					&GangZoneEventHandler::onPlayerEnterGangZone,
-					player,
-					*lock.entry);
+		for (int id : entered)
+		{
+			IGangZone* gangzone = getCheckedGangZone(id, player);
+			if (!gangzone || !isInArea(gangzone->getPosition(), playerPos))
+			{
+				continue;
 			}
+
+			ScopedPoolReleaseLock<IGangZone> lock(*this, *gangzone);
+			static_cast<GangZone*>(gangzone)->setPlayerInside(player, true);
+			eventDispatcher.dispatch(
+				&GangZoneEventHandler::onPlayerEnterGangZone,
+				player,
+				*lock.entry);
 		}
 
 		return true;
@@ -339,39 +333,28 @@ public:
 
 	void onPlayerClickMap(IPlayer& player, Vector3 clickPos) override
 	{
-		// Only go through those that are added to our checking list using IGangZonesComponent::toggleGangZoneCheck
-		DynamicArray<int> ids;
-		ids.reserve(checkingList.entries().size());
-		for (auto gangzone : checkingList.entries())
+		DynamicArray<int> clicked;
+		for (IGangZone* gangzone : checkingList.entries())
 		{
-			ids.push_back(gangzone->getID());
+			if (gangzone->isShownForPlayer(player) && isInArea(gangzone->getPosition(), clickPos))
+			{
+				clicked.push_back(gangzone->getID());
+			}
 		}
 
-		for (int id : ids)
+		for (int id : clicked)
 		{
-			IGangZone* gangzone = get(id);
-			if (!gangzone || !checkingList.valid(id))
+			IGangZone* gangzone = getCheckedGangZone(id, player);
+			if (!gangzone || !isInArea(gangzone->getPosition(), clickPos))
 			{
 				continue;
 			}
 
-			// only check visible gangzones
-			if (!gangzone->isShownForPlayer(player))
-			{
-				continue;
-			}
-
-			const GangZonePos& pos = gangzone->getPosition();
-			bool isClickInZoneArea = clickPos.x >= pos.min.x && clickPos.x < pos.max.x && clickPos.y >= pos.min.y && clickPos.y < pos.max.y;
-
-			if (isClickInZoneArea)
-			{
-				ScopedPoolReleaseLock<IGangZone> lock(*this, *gangzone);
-				eventDispatcher.dispatch(
-					&GangZoneEventHandler::onPlayerClickGangZone,
-					player,
-					*lock.entry);
-			}
+			ScopedPoolReleaseLock<IGangZone> lock(*this, *gangzone);
+			eventDispatcher.dispatch(
+				&GangZoneEventHandler::onPlayerClickGangZone,
+				player,
+				*lock.entry);
 		}
 	}
 
