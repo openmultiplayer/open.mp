@@ -625,8 +625,9 @@ public:
 		// Don't reset pool here - SAMP client can't handle it and will crash.
 		// Why can't we have nice things? :(
 
-		// Someone complained about this. Let's parse artconfig again.
 		fileChecksums.clear();
+
+		// Someone complained about this. Let's parse artconfig again.
 		loadArtConfig();
 	}
 
