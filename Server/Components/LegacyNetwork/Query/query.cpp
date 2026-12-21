@@ -222,6 +222,7 @@ void Query::buildRulesBuffer()
 	rulesBufferLength = offset;
 }
 
+// length is a reference so that it is read under the lock.
 Span<const char> Query::copyResponse(Span<const char> input, const std::unique_ptr<char[]>& buffer, const size_t& length)
 {
 	// Sent after the lock is released, so it must not point into a shared buffer.
