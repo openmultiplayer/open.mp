@@ -222,7 +222,7 @@ void Query::buildRulesBuffer()
 	rulesBufferLength = offset;
 }
 
-Span<const char> Query::copyResponse(Span<const char> input, const std::unique_ptr<char[]>& buffer, size_t length)
+Span<const char> Query::copyResponse(Span<const char> input, const std::unique_ptr<char[]>& buffer, const size_t& length)
 {
 	// Sent after the lock is released, so it must not point into a shared buffer.
 	static thread_local std::vector<char> response;

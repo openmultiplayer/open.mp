@@ -199,7 +199,7 @@ private:
 	std::unique_ptr<char[]> extraInfoBuffer;
 	size_t extraInfoBufferLength = 0;
 
-	Span<const char> copyResponse(Span<const char> input, const std::unique_ptr<char[]>& buffer, size_t length);
+	Span<const char> copyResponse(Span<const char> input, const std::unique_ptr<char[]>& buffer, const size_t& length);
 	void buildPlayerInfoBuffer(IPlayer* except = nullptr);
 	void updateServerInfoBufferPlayerCount(IPlayer* except = nullptr);
 	void buildServerInfoBuffer();
