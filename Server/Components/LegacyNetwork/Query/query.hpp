@@ -10,6 +10,7 @@
 #include "Server/Components/Console/console.hpp"
 #include "sdk.hpp"
 #include <map>
+#include <mutex>
 
 using namespace Impl;
 
@@ -180,6 +181,9 @@ private:
 	bool logQueries = false;
 	bool rconEnabled = false;
 
+	// Responses are built on the main thread and sent from the RakNet thread.
+	std::mutex buffersMutex;
+
 	std::unique_ptr<char[]> playerListBuffer;
 	size_t playerListBufferLength = 0;
 
@@ -195,6 +199,7 @@ private:
 	std::unique_ptr<char[]> extraInfoBuffer;
 	size_t extraInfoBufferLength = 0;
 
+	Span<const char> copyResponse(Span<const char> input, const std::unique_ptr<char[]>& buffer, const size_t& length);
 	void buildPlayerInfoBuffer(IPlayer* except = nullptr);
 	void updateServerInfoBufferPlayerCount(IPlayer* except = nullptr);
 	void buildServerInfoBuffer();

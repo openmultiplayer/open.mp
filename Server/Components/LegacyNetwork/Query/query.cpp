@@ -8,6 +8,7 @@
 
 #include "query.hpp"
 #include <cstring>
+#include <vector>
 
 const size_t MAX_ACCEPTABLE_HOSTNAME_SIZE = 63;
 const size_t MAX_ACCEPTABLE_LANGUAGE_SIZE = 39;
@@ -49,6 +50,8 @@ void Query::buildPlayerInfoBuffer(IPlayer* except)
 
 	const FlatPtrHashSet<IPlayer>& players = core->getPlayers().players();
 	const uint16_t playerCount = (except && !except->isBot()) ? players.size() - 1 : players.size();
+
+	std::lock_guard<std::mutex> lock(buffersMutex);
 
 	if (playerCount > 100)
 	{
@@ -100,6 +103,8 @@ void Query::buildServerInfoBuffer()
 	uint32_t gameModeNameLength = std::min(gameModeName.length(), MAX_ACCEPTABLE_GMTEXT_SIZE);
 	uint32_t languageLength = std::min(language.length(), MAX_ACCEPTABLE_LANGUAGE_SIZE);
 
+	std::lock_guard<std::mutex> lock(buffersMutex);
+
 	serverInfoBufferLength = BASE_QUERY_SIZE + sizeof(uint8_t) + sizeof(uint16_t) + sizeof(uint16_t) + sizeof(serverNameLength) + serverNameLength + sizeof(gameModeNameLength) + gameModeNameLength + sizeof(languageLength) + languageLength;
 	serverInfoBuffer.reset(new char[serverInfoBufferLength]);
 	size_t offset = QUERY_TYPE_INDEX;
@@ -137,6 +142,8 @@ void Query::buildExtraServerInfoBuffer()
 	uint32_t darkBannerUrlLength = std::min(darkBannerUrl.length(), MAX_ACCEPTABLE_IMAGE_URL_SIZE);
 	uint32_t logoUrlLength = std::min(logoUrl.length(), MAX_ACCEPTABLE_IMAGE_URL_SIZE);
 
+	std::lock_guard<std::mutex> lock(buffersMutex);
+
 	extraInfoBufferLength = BASE_QUERY_SIZE + sizeof(discordLinkLength) + discordLinkLength + sizeof(lightBannerUrlLength) + lightBannerUrlLength + sizeof(darkBannerUrlLength) + darkBannerUrlLength + sizeof(logoUrlLength) + logoUrlLength;
 	extraInfoBuffer.reset(new char[extraInfoBufferLength]);
 
@@ -169,6 +176,7 @@ void Query::updateServerInfoBufferPlayerCount(IPlayer* except)
 		return;
 	}
 
+	std::lock_guard<std::mutex> lock(buffersMutex);
 	if (serverInfoBuffer)
 	{
 		char* output = serverInfoBuffer.get();
@@ -187,6 +195,7 @@ void Query::updateServerInfoBufferPlayerCount(IPlayer* except)
 
 void Query::buildRulesBuffer()
 {
+	std::lock_guard<std::mutex> lock(buffersMutex);
 	rulesBufferLength = BASE_QUERY_SIZE + sizeof(uint16_t) + rulesLength;
 	rulesBuffer.reset(new char[rulesBufferLength]);
 	size_t offset = QUERY_TYPE_INDEX;
@@ -199,27 +208,35 @@ void Query::buildRulesBuffer()
 	for (auto& rule : rules)
 	{
 		// Wrtie rule name
-		uint8_t ruleNameLength = static_cast<uint8_t>(rule.first.length());
+		uint8_t ruleNameLength = static_cast<uint8_t>(std::min<size_t>(rule.first.length(), UINT8_MAX));
 		writeToBuffer(output, offset, ruleNameLength);
 		writeToBuffer(output, rule.first.c_str(), offset, ruleNameLength);
 
 		// Write rule value
-		uint8_t ruleValueLength = static_cast<uint8_t>(rule.second.first.length());
+		uint8_t ruleValueLength = static_cast<uint8_t>(std::min<size_t>(rule.second.first.length(), UINT8_MAX));
 		writeToBuffer(output, offset, ruleValueLength);
 		writeToBuffer(output, rule.second.first.c_str(), offset, ruleValueLength);
 	}
+
+	// Don't read (and send) uninitialized memory
+	rulesBufferLength = offset;
 }
 
-constexpr Span<char> getBuffer(Span<const char> input, std::unique_ptr<char[]>& buffer, size_t length)
+// length is a reference so that it is read under the lock.
+Span<const char> Query::copyResponse(Span<const char> input, const std::unique_ptr<char[]>& buffer, const size_t& length)
 {
+	// Sent after the lock is released, so it must not point into a shared buffer.
+	static thread_local std::vector<char> response;
+
+	std::lock_guard<std::mutex> lock(buffersMutex);
 	if (!buffer)
 	{
-		return Span<char>();
+		return Span<const char>();
 	}
 
-	char* buf = buffer.get();
-	memcpy(buf, input.data(), QUERY_COPY_TO);
-	return Span<char>(buf, length);
+	response.assign(buffer.get(), buffer.get() + length);
+	memcpy(response.data(), input.data(), QUERY_COPY_TO);
+	return Span<const char>(response.data(), response.size());
 }
 
 struct LegacyConsoleMessageHandler : ConsoleMessageHandler
@@ -315,25 +332,25 @@ Span<const char> Query::handleQuery(Span<const char> buffer, uint32_t sock, cons
 		// This is how we detect open.mp, but also let's send some extra data
 		if (buffer[QUERY_TYPE_INDEX] == 'o')
 		{
-			return getBuffer(buffer, extraInfoBuffer, extraInfoBufferLength);
+			return copyResponse(buffer, extraInfoBuffer, extraInfoBufferLength);
 		}
 
 		// Server info
 		else if (buffer[QUERY_TYPE_INDEX] == 'i')
 		{
-			return getBuffer(buffer, serverInfoBuffer, serverInfoBufferLength);
+			return copyResponse(buffer, serverInfoBuffer, serverInfoBufferLength);
 		}
 
 		// Players
 		else if (buffer[QUERY_TYPE_INDEX] == 'c')
 		{
-			return getBuffer(buffer, playerListBuffer, playerListBufferLength);
+			return copyResponse(buffer, playerListBuffer, playerListBufferLength);
 		}
 
 		// Rules
-		else if (buffer[QUERY_TYPE_INDEX] == 'r' && rulesBuffer)
+		else if (buffer[QUERY_TYPE_INDEX] == 'r')
 		{
-			return getBuffer(buffer, rulesBuffer, rulesBufferLength);
+			return copyResponse(buffer, rulesBuffer, rulesBufferLength);
 		}
 	}
 	else if (buffer[QUERY_TYPE_INDEX] == 'x' && console && rconEnabled)
