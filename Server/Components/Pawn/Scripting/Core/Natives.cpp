@@ -116,7 +116,7 @@ SCRIPT_API(GetActorPoolSize, int())
 
 SCRIPT_API(GetPlayers, int(DynamicArray<int>& outputPlayers))
 {
-	int index = -1;
+	int index = 0;
 	IPlayerPool* players = PawnManager::Get()->players;
 	if (outputPlayers.size() < players->entries().size())
 	{
@@ -128,19 +128,18 @@ SCRIPT_API(GetPlayers, int(DynamicArray<int>& outputPlayers))
 
 	for (IPlayer* player : players->entries())
 	{
-		index++;
 		if (index >= outputPlayers.size())
 		{
 			break;
 		}
-		outputPlayers[index] = player->getID();
+		outputPlayers[index++] = player->getID();
 	}
-	return index + 1;
+	return index;
 }
 
 SCRIPT_API(GetActors, int(DynamicArray<int>& outputActors))
 {
-	int index = -1;
+	int index = 0;
 	IActorsComponent* actors = PawnManager::Get()->actors;
 	if (actors)
 	{
@@ -154,20 +153,19 @@ SCRIPT_API(GetActors, int(DynamicArray<int>& outputActors))
 
 		for (IActor* actor : *actors)
 		{
-			index++;
 			if (index >= outputActors.size())
 			{
 				break;
 			}
-			outputActors[index] = actor->getID();
+			outputActors[index++] = actor->getID();
 		}
 	}
-	return index + 1;
+	return index;
 }
 
 SCRIPT_API(GetVehicles, int(DynamicArray<int>& outputVehicles))
 {
-	int index = -1;
+	int index = 0;
 	IVehiclesComponent* vehicles = PawnManager::Get()->vehicles;
 	if (vehicles)
 	{
@@ -181,15 +179,14 @@ SCRIPT_API(GetVehicles, int(DynamicArray<int>& outputVehicles))
 
 		for (IVehicle* vehicle : *vehicles)
 		{
-			index++;
 			if (index >= outputVehicles.size())
 			{
 				break;
 			}
-			outputVehicles[index] = vehicle->getID();
+			outputVehicles[index++] = vehicle->getID();
 		}
 	}
-	return index + 1;
+	return index;
 }
 
 SCRIPT_API(print, bool(const std::string& text))

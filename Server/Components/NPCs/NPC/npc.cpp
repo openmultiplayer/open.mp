@@ -591,7 +591,7 @@ bool NPC::isMoving() const
 
 bool NPC::isMovingToPlayer(IPlayer& player) const
 {
-	return followingPlayer_ != nullptr;
+	return followingPlayer_ == &player;
 }
 
 void NPC::setSkin(int model)

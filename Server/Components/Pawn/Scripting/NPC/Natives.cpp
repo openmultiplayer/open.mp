@@ -38,7 +38,7 @@ SCRIPT_API(NPC_Create, int(const String& name))
 			return npc->getID();
 		}
 	}
-	return INVALID_PLAYER_ID;
+	return -1; // INVALID_NPC_ID
 }
 
 SCRIPT_API(NPC_Destroy, bool(INPC& npc))
@@ -212,7 +212,7 @@ SCRIPT_API(NPC_IsAnyStreamedIn, bool(INPC& npc))
 
 SCRIPT_API(NPC_GetAll, int(DynamicArray<int>& outputNPCs))
 {
-	int index = -1;
+	int index = 0;
 	auto npcs = PawnManager::Get()->npcs;
 	if (npcs)
 	{
@@ -226,15 +226,14 @@ SCRIPT_API(NPC_GetAll, int(DynamicArray<int>& outputNPCs))
 
 		for (INPC* npc : *npcs)
 		{
-			index++;
 			if (index >= outputNPCs.size())
 			{
 				break;
 			}
-			outputNPCs[index] = npc->getID();
+			outputNPCs[index++] = npc->getID();
 		}
 	}
-	return index + 1;
+	return index;
 }
 
 SCRIPT_API(NPC_SetInterior, bool(INPC& npc, int interior))
@@ -670,7 +669,7 @@ SCRIPT_API(NPC_GetEnteringVehicleSeat, int(INPC& npc))
 
 SCRIPT_API(NPC_IsEnteringVehicle, bool(INPC& npc))
 {
-	return npc.getEnteringVehicle() && npc.getVehicleSeat() != SEAT_NONE;
+	return npc.getEnteringVehicle() != nullptr;
 }
 
 SCRIPT_API(NPC_UseVehicleSiren, bool(INPC& npc, bool use))
