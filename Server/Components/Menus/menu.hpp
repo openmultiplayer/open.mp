@@ -81,7 +81,7 @@ public:
 
 	void setColumnHeader(StringView header, MenuColumn column) override
 	{
-		if (column > columnCount)
+		if (column >= columnHeaders.size())
 		{
 			return;
 		}
@@ -91,7 +91,7 @@ public:
 
 	int addCell(StringView itemText, MenuColumn column) override
 	{
-		if (column > columnCount)
+		if (column >= columnHeaders.size())
 		{
 			return INVALID_MENU_ITEM_ID;
 		}
@@ -157,7 +157,7 @@ public:
 
 	int getRowCount(MenuColumn column) const override
 	{
-		if (column > columnCount)
+		if (column >= columnHeaders.size())
 		{
 			return 0;
 		}
@@ -171,7 +171,7 @@ public:
 
 	const StringView getColumnHeader(MenuColumn column) const override
 	{
-		if (column > columnCount)
+		if (column >= columnHeaders.size())
 		{
 			return StringView();
 		}
@@ -181,7 +181,7 @@ public:
 
 	const StringView getCell(MenuColumn column, MenuRow row) const override
 	{
-		if (column > columnCount)
+		if (column >= columnHeaders.size())
 		{
 			return StringView();
 		}

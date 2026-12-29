@@ -378,6 +378,11 @@ public:
 		{
 			return;
 		}
+		if (pos < 0 || pos >= MAX_VEHICLE_CARRIAGES)
+		{
+			return;
+		}
+
 		carriages.at(pos) = carriage;
 	}
 	void updateCarriage(Vector3 pos, Vector3 veloc) override
