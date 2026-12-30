@@ -438,6 +438,8 @@ private:
 	bool inModShop = false;
 	bool inDriveByMode = false;
 	bool cuffed = false;
+	int pendingVehicleID = INVALID_VEHICLE_ID;
+	TimePoint pendingVehicleTime;
 
 public:
 	PlayerVehicleData(IPlayer& player)
@@ -468,6 +470,23 @@ public:
 	IVehicle* getVehicle() override
 	{
 		return vehicle;
+	}
+
+	/// Set the vehicle the player was put in by the server, but which their client may not have entered yet
+	void setPendingVehicle(int id, TimePoint time)
+	{
+		pendingVehicleID = id;
+		pendingVehicleTime = time;
+	}
+
+	int getPendingVehicleID() const
+	{
+		return pendingVehicleID;
+	}
+
+	TimePoint getPendingVehicleTime() const
+	{
+		return pendingVehicleTime;
 	}
 
 	void resetVehicle() override
@@ -528,5 +547,6 @@ public:
 		vehicle = nullptr;
 		seat = SEAT_NONE;
 		numStreamed = 0;
+		setPendingVehicle(INVALID_VEHICLE_ID, TimePoint());
 	}
 };
