@@ -366,6 +366,11 @@ OMP_CAPI(NPC_GetKeys, bool(objectPtr npc, uint16_t* upAndDown, uint16_t* leftAnd
 OMP_CAPI(NPC_SetWeaponSkillLevel, bool(objectPtr npc, uint8_t skill, int level))
 {
 	POOL_ENTITY_RET(npcs, INPC, npc, npc_, false);
+	if (skill >= NUM_SKILL_LEVELS)
+	{
+		return false;
+	}
+
 	npc_->setWeaponSkillLevel(PlayerWeaponSkill(skill), level);
 	return true;
 }
