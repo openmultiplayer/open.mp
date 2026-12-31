@@ -639,7 +639,10 @@ unsigned int NPC::getInterior() const
 
 Vector3 NPC::getVelocity() const
 {
-	return velocity_;
+	// Match the velocity in foot or driver sync. Passenger sync does not carry velocity.
+	const bool footSync = !vehicle_ || vehicleSeat_ == SEAT_NONE;
+	const bool driverMovement = vehicleSeat_ == 0 && moveType_ == NPCMoveType_Drive;
+	return moving_ && (footSync || driverMovement) ? velocity_ * 20.0f : velocity_;
 }
 
 void NPC::setVelocity(Vector3 velocity, bool update)
