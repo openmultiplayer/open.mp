@@ -262,7 +262,7 @@ INPC* NPCComponent::create(StringView name)
 	data.networkID.address.ipv6 = false;
 	data.networkID.port = port; // Set our randomly generated port
 
-	PeerRequestParams request;
+	PeerRequestParams request {};
 	request.bot = true; // Mark as an NPC
 	request.name = name;
 
