@@ -417,6 +417,8 @@ public:
 	}
 
 private:
+	void stopMoveInternal();
+
 	// The NPC's player pointer.
 	IPlayer* player_;
 

@@ -561,6 +561,17 @@ bool NPC::moveToPlayer(IPlayer& targetPlayer, NPCMoveType moveType, float moveSp
 
 void NPC::stopMove()
 {
+	stopMoveInternal();
+	// An entry animation has already been sent to players. Only cancel an approach
+	// that has not reached the vehicle yet.
+	if (!enteringVehicle_)
+	{
+		resetEnteringVehicle();
+	}
+}
+
+void NPC::stopMoveInternal()
+{
 	moving_ = false;
 	moveSpeed_ = 0.0f;
 	targetPosition_ = { 0.0f, 0.0f, 0.0f };
@@ -2595,12 +2606,13 @@ void NPC::advance(TimePoint now)
 		bool wasFollowingPlayer = followingPlayer_ != nullptr;
 		if (!wasFollowingPlayer && !movingByPath_)
 		{
-			stopMove();
+			// Reaching the vehicle ends movement, but keeps the entry request for enterVehicle below.
+			stopMoveInternal();
 		}
 		else if (wasFollowingPlayer && !followAutoRestart_)
 		{
 			// If autoRestart is false, completely stop following
-			stopMove();
+			stopMoveInternal();
 		}
 		else if (wasFollowingPlayer)
 		{
