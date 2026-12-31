@@ -2194,7 +2194,14 @@ void NPC::sendFootSync()
 	uint16_t upAndDown, leftAndRight, keys;
 	getKeys(upAndDown, leftAndRight, keys);
 
-	bool needsImmediateUpdate = footSync_.LeftRight != leftAndRight || footSync_.UpDown != upAndDown || footSync_.Keys != keys || footSync_.Position != position_ || footSync_.Rotation.q != rotation_.q || footSync_.HealthArmour.x != health_ || footSync_.HealthArmour.y != armour_ || footSync_.Weapon != weapon_ || footSync_.Velocity != velocity_ || footSync_.AnimationID != animationId_ || footSync_.AnimationFlags != animationFlags_ || footSync_.SpecialAction != specialAction_;
+	Vector3 syncVelocity = velocity_;
+	if (moving_)
+	{
+		// Same conversion as in sendDriverSync(): units per millisecond to units per 20 ms physics step.
+		syncVelocity *= 20.0f;
+	}
+
+	bool needsImmediateUpdate = footSync_.LeftRight != leftAndRight || footSync_.UpDown != upAndDown || footSync_.Keys != keys || footSync_.Position != position_ || footSync_.Rotation.q != rotation_.q || footSync_.HealthArmour.x != health_ || footSync_.HealthArmour.y != armour_ || footSync_.Weapon != weapon_ || footSync_.Velocity != syncVelocity || footSync_.AnimationID != animationId_ || footSync_.AnimationFlags != animationFlags_ || footSync_.SpecialAction != specialAction_;
 
 	auto generateFootSyncBitStream = [&](NetworkBitStream& bs)
 	{
@@ -2206,7 +2213,7 @@ void NPC::sendFootSync()
 		footSync_.HealthArmour.x = health_;
 		footSync_.HealthArmour.y = armour_;
 		footSync_.Weapon = weapon_;
-		footSync_.Velocity = velocity_;
+		footSync_.Velocity = syncVelocity;
 		footSync_.AnimationID = animationId_;
 		footSync_.AnimationFlags = animationFlags_;
 		footSync_.SpecialAction = specialAction_;
