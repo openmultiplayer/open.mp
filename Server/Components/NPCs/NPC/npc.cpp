@@ -90,7 +90,6 @@ NPC::NPC(NPCComponent* component, IPlayer* playerPtr)
 	, hydraThrusterDirection_(5000)
 	, vehicleGearState_(0)
 	, vehicleTrainSpeed_(0.0f)
-	, vehicleHealth_(1000.0f)
 	, playback_(nullptr)
 	, playbackPath_("npcmodes/recordings/")
 	, currentNode_(nullptr)
@@ -1637,14 +1636,13 @@ void NPC::setVehicleHealth(float health)
 {
 	if (isInVehicle())
 	{
-		vehicleHealth_ = health;
 		vehicle_->setHealth(health);
 	}
 }
 
 float NPC::getVehicleHealth() const
 {
-	return isInVehicle() ? vehicleHealth_ : 0.0f;
+	return isInVehicle() ? vehicle_->getHealth() : 0.0f;
 }
 
 void NPC::setVehicleHydraThrusters(int direction)
@@ -2274,6 +2272,7 @@ void NPC::sendDriverSync()
 	getKeys(upAndDown, leftAndRight, keys);
 
 	uint16_t vehicleID = vehicle_->getID();
+	const float vehicleHealth = vehicle_->getHealth();
 	Vector3 syncVelocity = velocity_;
 	if (moving_ && moveType_ == NPCMoveType_Drive)
 	{
@@ -2283,7 +2282,7 @@ void NPC::sendDriverSync()
 	}
 
 	// Check if immediate update is needed (basic comparison for now)
-	bool needsImmediateUpdate = driverSync_.LeftRight != leftAndRight || driverSync_.UpDown != upAndDown || driverSync_.Keys != keys || driverSync_.Position != position_ || driverSync_.Rotation.q != rotation_.q || driverSync_.PlayerHealthArmour.x != health_ || driverSync_.PlayerHealthArmour.y != armour_ || driverSync_.VehicleID != vehicleID || driverSync_.Velocity != syncVelocity || driverSync_.Health != vehicleHealth_;
+	bool needsImmediateUpdate = driverSync_.LeftRight != leftAndRight || driverSync_.UpDown != upAndDown || driverSync_.Keys != keys || driverSync_.Position != position_ || driverSync_.Rotation.q != rotation_.q || driverSync_.PlayerHealthArmour.x != health_ || driverSync_.PlayerHealthArmour.y != armour_ || driverSync_.VehicleID != vehicleID || driverSync_.Velocity != syncVelocity || driverSync_.Health != vehicleHealth;
 
 	auto generateDriverSyncBitStream = [&](NetworkBitStream& bs)
 	{
@@ -2296,7 +2295,7 @@ void NPC::sendDriverSync()
 		driverSync_.PlayerHealthArmour.x = health_;
 		driverSync_.PlayerHealthArmour.y = armour_;
 		driverSync_.Velocity = syncVelocity;
-		driverSync_.Health = vehicleHealth_;
+		driverSync_.Health = vehicleHealth;
 
 		driverSync_.Siren = uint8_t(useVehicleSiren_);
 		driverSync_.LandingGear = vehicleGearState_;
