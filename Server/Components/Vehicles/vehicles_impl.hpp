@@ -673,6 +673,30 @@ public:
 		}
 	}
 
+	/// Check if the player was put in a vehicle, but their client hasn't caught up with that yet.
+	/// Until it does we keep receiving sync from their old position, and streaming based on that would
+	/// take the vehicle they are about to enter away from them. SA-MP waits up to 5 seconds as well.
+	bool isAwaitingVehicleEntry(IPlayer& player, PlayerVehicleData& data, TimePoint now, float maxDist)
+	{
+		if (data.getPendingVehicleID() == INVALID_VEHICLE_ID)
+		{
+			return false;
+		}
+
+		IVehicle* vehicle = storage.get(data.getPendingVehicleID());
+		if (vehicle && player.getVirtualWorld() == vehicle->getVirtualWorld() && now - data.getPendingVehicleTime() < Seconds(5))
+		{
+			const Vector2 dist2D = vehicle->getPosition() - player.getPosition();
+			if (glm::dot(dist2D, dist2D) >= maxDist)
+			{
+				return true;
+			}
+		}
+
+		data.setPendingVehicle(INVALID_VEHICLE_ID, TimePoint());
+		return false;
+	}
+
 	bool onPlayerUpdate(IPlayer& player, TimePoint now) override
 	{
 
@@ -693,6 +717,11 @@ public:
 		}
 
 		const float maxDist = streamConfigHelper.getDistanceSqr();
+		if (playerVehicleData && isAwaitingVehicleEntry(player, *playerVehicleData, now, maxDist))
+		{
+			return true;
+		}
+
 		if (streamConfigHelper.shouldStream(player.getID(), now))
 		{
 			for (IVehicle* v : storage)

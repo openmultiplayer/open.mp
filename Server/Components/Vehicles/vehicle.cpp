@@ -574,6 +574,7 @@ void Vehicle::putPlayer(IPlayer& player, int SeatID)
 			player.setPosition(pos);
 		}
 		vehicleData->setVehicle(this, SeatID);
+		vehicleData->setPendingVehicle(poolID, Time::now());
 	}
 
 	if (SeatID == 0)
