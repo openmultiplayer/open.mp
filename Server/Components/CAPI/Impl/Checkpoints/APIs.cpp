@@ -135,7 +135,7 @@ OMP_CAPI(RaceCheckpoint_IsActive, bool(objectPtr player))
 	IPlayerCheckpointData* playerData = queryExtension<IPlayerCheckpointData>(player_);
 	if (playerData)
 	{
-		bool active = playerData->getCheckpoint().isEnabled();
+		bool active = playerData->getRaceCheckpoint().isEnabled();
 		return active;
 	}
 	return false;
