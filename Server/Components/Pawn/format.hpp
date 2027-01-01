@@ -30,14 +30,16 @@ class AmxStringFormatter
 {
 private:
 	StaticArray<char, 8192> buf; ///< The buffer of the formatted string
-	int length; ///< The length of the formatted string
+	int length;                  ///< The length of the formatted string
+	int endParamOffset;          ///< Last consumed param index (same convention as input)
 
 public:
 	/// Constructor which fills the buffer and length with the formatted string
-	AmxStringFormatter(cell const* format, AMX* amx, cell const* params, int paramOffset) noexcept;
+	AmxStringFormatter(cell const* format, AMX* amx, cell const* params, int paramOffset, bool isTerminal = true) noexcept;
 	/// True if the formatted string is empty, false otherwise
 	bool empty() const noexcept { return (length == 0); }
-
+	/// Returns the param offset to pass to the next formatter so it continues after the args consumed by this one.
+	int getEndParamOffset() const noexcept { return endParamOffset; }
 	/// Convert to StringView for convenience
 	operator StringView() const noexcept
 	{
