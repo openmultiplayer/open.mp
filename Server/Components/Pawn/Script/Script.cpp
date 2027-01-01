@@ -116,6 +116,38 @@ PawnScript::~PawnScript()
 	tryLoad("");
 }
 
+#ifdef AMX_WIDE_POINTERS
+// Registering a native writes a 64 bit pointer over both the address and the name offset of its table entry, so the name
+// of a native can't be read through its entry. The name table is ordered: the names of the natives follow those of the
+// publics. Returns nullptr for old AMX versions without a name table.
+static char* firstNativeName(AMX_HEADER* hdr)
+{
+	if (!USENAMETABLE(hdr))
+	{
+		return nullptr;
+	}
+
+	int numpublics = NUMENTRIES(hdr, publics, natives);
+	char* curname;
+	if (numpublics)
+	{
+		// Get the name of the last public, then skip it.
+		--numpublics;
+		curname = GETENTRYNAME(hdr, GETENTRY(hdr, publics, numpublics));
+		// Skip the current name, with its NULL.
+		curname = curname + strlen(curname) + 1;
+	}
+	else
+	{
+		// Probably a rare case, but we could have 0 publics, in which case the native names
+		// are the first in the nametable.  The nametable starts with the maximum name length,
+		// so skip that.
+		curname = (char*)hdr + hdr->nametable + sizeof(int16_t);
+	}
+	return curname;
+}
+#endif
+
 int AMXAPI amx_GetNativeByIndex(AMX const* amx, int index, AMX_NATIVE_INFO* ret)
 {
 	AMX_HEADER*
@@ -141,24 +173,8 @@ int AMXAPI amx_GetNativeByIndex(AMX const* amx, int index, AMX_NATIVE_INFO* ret)
 			// offset in `func` to jump in to that table, but we can search through it
 			// manually (and sadly linearly).  Since *all* native pointers might be clobbered we
 			// need to start with the last public name instead.
-			int numpublics = NUMENTRIES(hdr, publics, natives);
-			char* curname;
-			if (numpublics)
-			{
-				// Get the name of the last public, then skip it.
-				--numpublics;
-				curname = GETENTRYNAME(hdr, GETENTRY(hdr, publics, numpublics));
-				// Skip the current name, with its NULL.
-				curname = curname + strlen(curname) + 1;
-			}
-			else if (USENAMETABLE(hdr))
-			{
-				// Probably a rare case, but we could have 0 publics, in which case the nametable
-				// pointer is already the start of the native names and we don't need to skip over
-				// anything.
-				curname = (char*)hdr + hdr->nametable;
-			}
-			else
+			char* curname = firstNativeName(hdr);
+			if (!curname)
 			{
 				// Old AMX versions.
 				return AMX_ERR_VERSION;
@@ -405,8 +421,21 @@ __attribute__((noinline)) int AMXAPI amx_Register_impl(AMX* amx, const AMX_NATIV
 
 	err = AMX_ERR_NONE;
 	func = GETENTRY(hdr, natives, 0);
+#ifdef AMX_WIDE_POINTERS
+	char* nextName = firstNativeName(hdr);
+#endif
 	for (i = 0; i < numnatives; i++, func = (AMX_FUNCPART*)((unsigned char*)func + hdr->defsize))
 	{
+#ifdef AMX_WIDE_POINTERS
+		const char* name = nextName ? nextName : GETENTRYNAME(hdr, func);
+		if (nextName)
+		{
+			nextName += strlen(nextName) + 1;
+		}
+#else
+		const char* name = GETENTRYNAME(hdr, func);
+#endif
+
 		// Special case:
 		//
 		//   samp-gdk hooks `funcidx` to inject its own version.  It does this by just writing
@@ -415,7 +444,7 @@ __attribute__((noinline)) int AMXAPI amx_Register_impl(AMX* amx, const AMX_NATIV
 		//   `funcidx`, when there can be more with external native names.  So this code, while it
 		//   isn't really our job, fixes both those issues.
 		//
-		if (strcmp("funcidx", GETENTRYNAME(hdr, func)) == 0)
+		if (strcmp("funcidx", name) == 0)
 		{
 			if (func->address == 0)
 			{
@@ -436,7 +465,7 @@ __attribute__((noinline)) int AMXAPI amx_Register_impl(AMX* amx, const AMX_NATIV
 				continue;
 			}
 		}
-		funcptr = (list != NULL) ? findfunction(GETENTRYNAME(hdr, func), list, number) : NULL;
+		funcptr = (list != NULL) ? findfunction(name, list, number) : NULL;
 		if (func->address == 0)
 		{
 			/* this function is not yet located */
@@ -447,7 +476,7 @@ __attribute__((noinline)) int AMXAPI amx_Register_impl(AMX* amx, const AMX_NATIV
 		}
 		else if (funcptr != NULL && PawnManager::Get()->core)
 		{
-			PawnManager::Get()->core->logLn(LogLevel::Warning, "Tried to register native which is already registered: %s", GETENTRYNAME(hdr, func));
+			PawnManager::Get()->core->logLn(LogLevel::Warning, "Tried to register native which is already registered: %s", name);
 		} /* if */
 	} /* for */
 	if (err == AMX_ERR_NONE)
