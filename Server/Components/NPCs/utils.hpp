@@ -10,13 +10,15 @@
 #include <sdk.hpp>
 #include "npcs_impl.hpp"
 #include <Server/Components/Vehicles/vehicle_models.hpp>
+#include "vehicle_door_offsets.hpp"
 #define _USE_MATH_DEFINES
 #include <math.h>
 
 #define MAX_HIT_RADIUS 0.4f
 #define MAX_HIT_RADIUS_VEHICLE 1.0f
 #define MAX_DISTANCE_TO_ENTER_VEHICLE 30.0f
-#define MIN_VEHICLE_GO_TO_DISTANCE 1.0f
+#define MIN_VEHICLE_GO_TO_DISTANCE 0.01f
+#define MAX_DISTANCE_TO_SNAP_TO_VEHICLE_DOOR 1.0f
 
 static const float WeaponDamages[MAX_WEAPON_ID] = {
 	5.0f, // fists (0)
@@ -599,35 +601,32 @@ inline float getAngleOfLine(float x, float y)
 	return angle;
 }
 
-inline Vector3 getVehicleSeatPos(IVehicle& vehicle, int seatId)
+// CCarEnterExit::GetPositionToOpenCarDoor
+inline Vector3 getVehicleDoorPos(IVehicle& vehicle, int seatId)
 {
-	// Get the seat position
-	Vector3 seatPosFromModelInfo;
-
-	if (seatId == 0 || seatId == 1)
+	const int model = vehicle.getModel();
+	if (model < 400 || model > 611 || seatId < 0 || seatId > 3)
 	{
-		Impl::getVehicleModelInfo(vehicle.getModel(), VehicleModelInfo_FrontSeat, seatPosFromModelInfo);
-	}
-	else
-	{
-		Impl::getVehicleModelInfo(vehicle.getModel(), VehicleModelInfo_RearSeat, seatPosFromModelInfo);
+		return vehicle.getPosition();
 	}
 
-	// Adjust the seat vector
-	Vector3 seatPosNoAngle(seatPosFromModelInfo.x + 1.3f, seatPosFromModelInfo.y - 0.6f, seatPosFromModelInfo.z);
-
-	if (seatId == 0 || seatId == 2)
+	const glm::quat rotation = glm::conjugate(vehicle.getRotation().q);
+	const Vector3& local = VehicleDoorOpenOffsets[model - 400][seatId];
+	const float leanHeight = VehicleBikeDoorLeanHeight[model - 400];
+	if (leanHeight < 0.0f)
 	{
-		seatPosNoAngle.x = -seatPosNoAngle.x;
+		return vehicle.getPosition() + rotation * local;
 	}
 
-	// Get vehicle angle
-	float angle = vehicle.getZAngle();
-	float _angle = angle * 0.01570796326794897f;
+	// Bikes: CBike::GetCorrectedWorldDoorPosition
+	const Vector3 forward = rotation * Vector3(0.0f, 1.0f, 0.0f);
+	const Vector3 up = rotation * Vector3(0.0f, 0.0f, 1.0f);
+	const Vector3 uprightRight = glm::cross(forward, Vector3(0.0f, 0.0f, 1.0f));
+	const Vector3 uprightUp = glm::cross(uprightRight, forward);
+	const float lean = glm::dot(uprightRight, up);
 
-	Vector3 seatPos(seatPosNoAngle.x * cos(_angle) - seatPosNoAngle.y * sin(_angle),
-		seatPosNoAngle.x * sin(_angle) + seatPosNoAngle.y * cos(_angle),
-		seatPosNoAngle.z);
-
-	return seatPos + vehicle.getPosition();
+	return vehicle.getPosition()
+		+ forward * local.y
+		+ uprightRight * (local.x + leanHeight * lean)
+		+ uprightUp * local.z;
 }
