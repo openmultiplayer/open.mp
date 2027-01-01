@@ -849,12 +849,14 @@ void __WHOA_DONT_CALL_ME_PLZ_K_lol_o_O()
 }
 
 // StringView printf.
-AmxStringFormatter::AmxStringFormatter(cell const* format, AMX* amx, cell const* params, int paramOffset) noexcept
+AmxStringFormatter::AmxStringFormatter(cell const* format, AMX* amx, cell const* params, int paramOffset, bool isTerminal) noexcept
 {
 	int count = params[0] / sizeof(cell);
 	int diff = count - paramOffset;
 	int formatLength;
 	buf[0] = '\0';
+	endParamOffset = paramOffset;
+
 	amx_StrLen(format, &formatLength);
 	if (formatLength <= 0 || formatLength >= buf.size())
 	{
@@ -873,7 +875,9 @@ AmxStringFormatter::AmxStringFormatter(cell const* format, AMX* amx, cell const*
 		// Adjust the offset by 1 to account for the initial hidden `count` parameter.
 		++paramOffset;
 		length = atcprintf(buf.data(), buf.size() - 1, format, amx, params, &paramOffset);
-		if (paramOffset <= count)
+		endParamOffset = paramOffset - 1;
+
+		if (isTerminal && paramOffset <= count)
 		{
 			char* fmt;
 			if (formatLength > 0 && (fmt = reinterpret_cast<char*>(alloca(formatLength + 1))))

@@ -743,7 +743,7 @@ SCRIPT_API(GetWeaponSlot, int(uint8_t weapon))
 	return WeaponSlotData { weapon }.slot();
 }
 
-bool addRule(AMX* amx, cell* params, const std::string& name, cell const* format)
+bool addRule(AMX* amx, cell* params, cell const* formatName, cell const* formatValue)
 {
 	ICore* core = PawnManager::Get()->core;
 	if (!core)
@@ -751,7 +751,10 @@ bool addRule(AMX* amx, cell* params, const std::string& name, cell const* format
 		return false;
 	}
 
-	AmxStringFormatter value(format, amx, params, 2);
+	AmxStringFormatter name(formatName, amx, params, 2, /*isTerminal=*/false);
+
+	AmxStringFormatter value(formatValue, amx, params, name.getEndParamOffset());
+
 	for (INetwork* network : core->getNetworks())
 	{
 		INetworkQueryExtension* query = queryExtension<INetworkQueryExtension>(network);
@@ -764,14 +767,14 @@ bool addRule(AMX* amx, cell* params, const std::string& name, cell const* format
 	return false;
 }
 
-SCRIPT_API(AddServerRule, bool(const std::string& name, cell const* format))
+SCRIPT_API(AddServerRule, bool(cell const* formatName, cell const* formatValue))
 {
-	return addRule(GetAMX(), GetParams(), name, format);
+	return addRule(GetAMX(), GetParams(), formatName, formatValue);
 }
 
-SCRIPT_API(SetServerRule, bool(const std::string& name, cell const* format))
+SCRIPT_API(SetServerRule, bool(cell const* formatName, cell const* formatValue))
 {
-	return addRule(GetAMX(), GetParams(), name, format);
+	return addRule(GetAMX(), GetParams(), formatName, formatValue);
 }
 
 SCRIPT_API(IsValidServerRule, bool(const std::string& name))

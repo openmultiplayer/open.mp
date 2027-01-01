@@ -12,7 +12,7 @@
 #include "../../format.hpp"
 #include <iostream>
 
-SCRIPT_API(ShowPlayerDialog, bool(IPlayer& player, int dialog, int style, const std::string& title, cell const* format, const std::string& button1, const std::string& button2))
+SCRIPT_API(ShowPlayerDialog, bool(IPlayer& player, int dialog, int style, cell const* formatTitle, cell const* formatBody, const std::string& button1, const std::string& button2))
 {
 	IPlayerDialogData* data = queryExtension<IPlayerDialogData>(player);
 
@@ -38,7 +38,8 @@ SCRIPT_API(ShowPlayerDialog, bool(IPlayer& player, int dialog, int style, const 
 	}
 
 	// And instead mask the ID here.
-	AmxStringFormatter body(format, GetAMX(), GetParams(), 7);
+	AmxStringFormatter title(formatTitle, GetAMX(), GetParams(), 7, /*isTerminal=*/false);
+	AmxStringFormatter body(formatBody,  GetAMX(), GetParams(), title.getEndParamOffset());
 	data->show(player, dialog & 0xFFFF, DialogStyle(style), title, body, button1, button2);
 	return true;
 }
