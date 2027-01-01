@@ -225,21 +225,14 @@ bool Vehicle::updateFromDriverSync(const VehicleDriverSyncPacket& vehicleSync, I
 
 	if (vehicleSync.TrailerID)
 	{
-		if (!trailer)
+		// A sync sent before the client handled the detach still names the old trailer.
+		if (!trailer && !detaching)
 		{
 			// Got a new one that we didn't know about.
-			trailer = static_cast<Vehicle*>(pool->get(vehicleSync.TrailerID));
-			if (trailer)
+			Vehicle* newTrailer = static_cast<Vehicle*>(pool->get(vehicleSync.TrailerID));
+			if (newTrailer && newTrailer->isStreamedInForPlayer(player))
 			{
-				const bool isStreamedIn = trailer->isStreamedInForPlayer(player);
-				if (!isStreamedIn)
-				{
-					trailer = nullptr;
-				}
-				else
-				{
-					trailer->cab = this;
-				}
+				linkTrailer(*newTrailer);
 			}
 		}
 	}
@@ -251,8 +244,7 @@ bool Vehicle::updateFromDriverSync(const VehicleDriverSyncPacket& vehicleSync, I
 		// Client is reporting no trailer (probably lost it) but server thinks there's still one. Detaching it server side.
 		if (trailer && Time::now() - trailer->trailerUpdateTime > Seconds(0))
 		{
-			trailer->cab = nullptr;
-			trailer = nullptr;
+			unlinkTrailer();
 		}
 	}
 
@@ -335,21 +327,16 @@ bool Vehicle::updateFromTrailerSync(const VehicleTrailerSyncPacket& trailerSync,
 
 	Vehicle* vehicle = static_cast<Vehicle*>(playerData->getVehicle());
 
-	if (!vehicle || vehicle->detaching)
+	// The driver is cleared on respawn, while the player can still have trailer syncs in flight.
+	if (!vehicle || vehicle->detaching || vehicle->driver != &player)
 	{
 		return false;
 	}
 	else if (cab != vehicle)
 	{
-		if (cab && cab->trailer == this)
-		{
-			cab->trailer = nullptr;
-		}
-
 		// Don't call attach RPC here. Client will attach it because trailerId is sent in driver sync.
 		// https://github.com/openmultiplayer/server-beta/issues/181
-		vehicle->trailer = this;
-		cab = vehicle;
+		vehicle->linkTrailer(*this);
 		trailerUpdateTime = Time::now();
 	}
 
@@ -717,8 +704,11 @@ void Vehicle::_respawn()
 	doorsLocked = 0;
 	health = 1000.0f;
 	driver = nullptr;
-	trailer = nullptr;
-	cab = nullptr;
+	unlinkTrailer();
+	if (cab)
+	{
+		cab->unlinkTrailer();
+	}
 	detaching = false;
 	params = VehicleParams {};
 }
@@ -747,8 +737,12 @@ void Vehicle::attachTrailer(IVehicle& trailer)
 	{
 		return;
 	}
-	this->trailer = static_cast<Vehicle*>(&trailer);
-	this->trailer->setCab(this);
+	Vehicle& newTrailer = static_cast<Vehicle&>(trailer);
+	if (newTrailer.cab && newTrailer.cab != this)
+	{
+		newTrailer.cab->detachTrailer();
+	}
+	linkTrailer(newTrailer);
 	this->trailer->trailerUpdateTime = Time::now();
 	NetCode::RPC::AttachTrailer trailerRPC;
 	trailerRPC.TrailerID = this->trailer->poolID;
@@ -763,8 +757,7 @@ void Vehicle::detachTrailer()
 		NetCode::RPC::DetachTrailer trailerRPC;
 		trailerRPC.VehicleID = poolID;
 		PacketHelper::broadcastToSome(trailerRPC, streamedFor_.entries());
-		trailer->setCab(nullptr);
-		trailer = nullptr;
+		unlinkTrailer();
 		detaching = true;
 	}
 }

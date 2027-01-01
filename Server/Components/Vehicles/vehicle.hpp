@@ -75,9 +75,31 @@ private:
 		lastOccupiedChange = Time::now();
 	}
 
-	void setCab(Vehicle* cab)
+	/// Link a trailer to this vehicle, dropping any previous link of either vehicle
+	void linkTrailer(Vehicle& newTrailer)
 	{
-		this->cab = cab;
+		if (&newTrailer == this)
+		{
+			return;
+		}
+
+		unlinkTrailer();
+		if (newTrailer.cab)
+		{
+			newTrailer.cab->unlinkTrailer();
+		}
+		trailer = &newTrailer;
+		newTrailer.cab = this;
+	}
+
+	/// Clear the link on both vehicles, so neither keeps a pointer to a pool slot that can be reused
+	void unlinkTrailer()
+	{
+		if (trailer)
+		{
+			trailer->cab = nullptr;
+			trailer = nullptr;
+		}
 	}
 
 	/// Set vehicle to respawn without emitting onRespawn event
