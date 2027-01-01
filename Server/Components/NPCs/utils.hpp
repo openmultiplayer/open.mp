@@ -114,7 +114,7 @@ inline PlayerWeaponSkill getWeaponSkillID(uint8_t weapon)
 		PlayerWeaponSkill_Sniper // 34
 	};
 
-	if (!WeaponSlotData(weapon).shootable())
+	if (!WeaponSlotData(weapon).shootable() || weapon > PlayerWeapon_Sniper)
 	{
 		return PlayerWeaponSkill_Invalid;
 	}

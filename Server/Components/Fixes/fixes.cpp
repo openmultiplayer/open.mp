@@ -555,6 +555,11 @@ public:
 
 	bool hideGameText(int style) override
 	{
+		if (style < 0 || style >= MAX_GAMETEXT_STYLES)
+		{
+			return false;
+		}
+
 		if (gts_[style])
 		{
 			doHideGameText(style);
@@ -565,11 +570,21 @@ public:
 
 	bool hasGameText(int style) override
 	{
+		if (style < 0 || style >= MAX_GAMETEXT_STYLES)
+		{
+			return false;
+		}
+
 		return !!gts_[style];
 	}
 
 	bool getGameText(int style, StringView& message, Milliseconds& time, Milliseconds& remaining) override
 	{
+		if (style < 0 || style >= MAX_GAMETEXT_STYLES)
+		{
+			return false;
+		}
+
 		if (gts_[style] && gtTimers_[style])
 		{
 			message = gts_[style]->getText();
@@ -803,6 +818,11 @@ public:
 
 	bool hideGameTextForAll(int style) override
 	{
+		if (style < 0 || style >= MAX_GAMETEXT_STYLES)
+		{
+			return false;
+		}
+
 		for (auto player : players_->entries())
 		{
 			if (PlayerFixesData* data = queryExtension<PlayerFixesData>(player))

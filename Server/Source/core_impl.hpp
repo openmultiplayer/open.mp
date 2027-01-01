@@ -2209,7 +2209,7 @@ public:
 	StringView getWeaponName(PlayerWeapon weapon) override
 	{
 		int index = int(weapon);
-		if (weapon < 0 || weapon > PlayerWeapon_End)
+		if (weapon < 0 || weapon >= PlayerWeapon_End)
 		{
 			return "Invalid";
 		}
