@@ -410,7 +410,7 @@ OMP_CAPI(Vehicle_GetVirtualWorld, int(objectPtr vehicle))
 OMP_CAPI(Vehicle_GetLandingGearState, int(objectPtr vehicle))
 {
 	POOL_ENTITY_RET(vehicles, IVehicle, vehicle, vehicle_, 0);
-	int state = !vehicle_->getLandingGearState();
+	int state = vehicle_->getLandingGearState();
 	return state;
 }
 
